@@ -1,13 +1,18 @@
 #!name=Cloudflare 优选 DNS（远程 DIRECT 进阶）
 #!desc=通过 Cloudflare CDN CIDR 和可配置优选 IP 池，仅改写确认的 A/AAAA 结果；只对已标记的 HTTP(S) 流量直连。局域网和自定义 Host 请先配置排除。
-#!arguments=scope:example.invalid,upstream:https://dns.alidns.com/resolve,preferred_url:https://ip.164746.xyz/ipTop10.html,preferred_ips:-,exclude:ts.net
-#!arguments-desc=scope 默认 example.invalid；请填写一个实际的公开测试域名后再启用。preferred_url=HTTPS IP 订阅；preferred_ips=分号分隔 IP；- 表示关闭。exclude=排除后缀。不自动覆盖 Split DNS；全域范围和 DIRECT 规则可能影响现有解析。
+#!arguments=scope:example.invalid,upstream:https://dns.alidns.com/resolve,preferred_url:https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top50.txt,preferred_ips:-,exclude:ts.net,latency_test:true
+#!arguments-desc=scope 默认 example.invalid；请填写一个实际的公开测试域名后再启用。preferred_url=HTTPS IP 订阅；preferred_ips=分号分隔 IP；- 表示关闭。exclude=排除后缀。不自动覆盖 Split DNS；全域范围和 DIRECT 规则可能影响现有解析。 latency_test=true 启用每日及面板测速；false 仅按订阅顺序。
 [Host]
 {{{scope}}} = script:cf-preferred-dns
 
 [Script]
-cf-preferred-dns = type=dns,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/f1ade849415592cec45004d7bfae13299d520271/cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true"
-cf-preferred-direct = type=rule,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/f1ade849415592cec45004d7bfae13299d520271/cf-preferred-dns.js,engine=jsc,timeout=2,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true"
+cf-preferred-dns = type=dns,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/0282befe5caf8c2c9a11317ff0dce3a545a44210/cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}"
+cf-preferred-direct = type=rule,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/0282befe5caf8c2c9a11317ff0dce3a545a44210/cf-preferred-dns.js,engine=jsc,timeout=2,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}"
+cf-preferred-speed = type=generic,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/0282befe5caf8c2c9a11317ff0dce3a545a44210/cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}"
+cf-preferred-speed-daily = type=cron,cronexp="0 4 * * *",script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/0282befe5caf8c2c9a11317ff0dce3a545a44210/cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}"
 
 [Rule]
 SCRIPT,cf-preferred-direct,DIRECT,requires-resolve
+
+[Panel]
+cf-preferred-speed = title="Cloudflare 443 延迟",content="点击刷新进行本机测速",script-name=cf-preferred-speed,update-interval=3600

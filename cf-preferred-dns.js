@@ -34,6 +34,7 @@
   const RANGE_URL = "https://api.cloudflare.com/client/v4/ips";
   const MAX_BODY = 262144;
   const MAX_RESULTS = 3;
+  const PROBE_LIMIT = 50, PROBE_CONCURRENCY = 6, PROBE_TIMEOUT = 2, PROBE_TTL = 86400;
   const MARK_LIMIT = 128;
   const now = () => Date.now();
   const domain = v => String(v || "").trim().toLowerCase().replace(/\.$/, "");
@@ -99,12 +100,12 @@
   const hash = s => { let n=2166136261; for (let i=0;i<s.length;i++) n=Math.imul(n^s.charCodeAt(i),16777619); return (n>>>0).toString(16); };
   function config(raw) {
     const p = String(raw || "").split("|");
-    if (p.length !== 5) return null;
+    if (p.length !== 5 && p.length !== 6) return null;
     const [upstream, url, staticIPs, exclusions, direct] = p.map(x => x.trim() === "-" ? "" : x.trim());
     if (!urlHost(upstream) || (url && !urlHost(url)) || (!url && !staticIPs)) return null;
     const blocked = ["local","lan","internal","home.arpa","in-addr.arpa","ip6.arpa","ts.net","localhost","api.cloudflare.com",urlHost(upstream),urlHost(url)]
       .concat(exclusions.split(/[;\s]+/).map(x=>domain(x.replace(/^\*\./,"")))).filter(Boolean);
-    return { upstream, url, staticIPs, blocked, direct: direct==="true", key:hash(p.join("|")) };
+    return { upstream, url, staticIPs, blocked, direct: direct==="true", latency:p[5]?.trim()==="true", key:hash(p.join("|")) };
   }
   function excluded(d,cfg) {
     return !validDomain(d) || cfg.blocked.some(x=>isWithin(d,x));
@@ -134,36 +135,119 @@
       return CF.map(parseCIDR);
     }
   }
-  function parsePool(raw) {
+  function parsePool(raw, labels={}) {
     let xs;
     try { const j=JSON.parse(raw); xs=Array.isArray(j)?j:Array.isArray(j.ips)?j.ips:null; } catch (_) { xs=null; }
     if (!xs) xs=String(raw).split(/[\n;,]+/);
     const seen=new Set(), out=[];
     for (const el of xs.slice(0,10000)) {
       if (typeof el!=="string") continue;
-      let x=el.split("#")[0].trim();
+      const parts=el.split("#");
+      let x=parts[0].trim();
       // Accept a raw IP or common Cloudflare speed-test IP:443 / [IPv6]:443 only.
       if (/^\d+\.\d+\.\d+\.\d+:443$/.test(x)) x=x.slice(0,-4);
       const v6=/^\[([0-9a-f:]+)\]:443$/i.exec(x); if(v6) x=v6[1];
       const ip=parseIP(x); if (!ip || seen.has(ipKey(ip))) continue;
       seen.add(ipKey(ip)); out.push(x);
+      const region=/^\s*([A-Z]{2})(?:\s|$)/.exec(parts[1]||"");
+      if(region) labels[x]=region[1];
     }
     return out;
   }
   async function pool(cfg, cf) {
-    let list=[], remaining=MAX_TTL;
+    let list=[], labels={}, remaining=MAX_TTL;
     if (cfg.url) {
       const key="pool:"+hash(cfg.url), old=cacheRead(key);
       if (old && old.until>now() && Array.isArray(old.values)) {
-        list=old.values; remaining=Math.floor((old.until-now())/1000);
+        list=old.values; labels=old.labels||{}; remaining=Math.floor((old.until-now())/1000);
       } else {
-        try { list=parsePool(await get(cfg.url,{"Accept":"text/plain, application/json"},1.5)); if(list.length) { cacheWrite(key,{until:now()+POOL_TTL*1000,values:list}); remaining=POOL_TTL; } }
+        try { list=parsePool(await get(cfg.url,{"Accept":"text/plain, application/json"},1.5),labels); if(list.length) { cacheWrite(key,{until:now()+POOL_TTL*1000,values:list,labels}); remaining=POOL_TTL; } }
         catch(_) { list=[]; }
       }
     }
     list=list.filter(ip=>typeof ip==="string" && member(ip,cf));
-    if (!list.length && cfg.staticIPs) { list=parsePool(cfg.staticIPs).filter(ip=>member(ip,cf)); remaining=MAX_TTL; }
-    return { values:list, remaining };
+    if (!list.length && cfg.staticIPs) { labels={}; list=parsePool(cfg.staticIPs,labels).filter(ip=>member(ip,cf)); remaining=MAX_TTL; }
+    return { values:list, remaining, labels };
+  }
+  // The probe is deliberately HTTP to port 443, not an insecure HTTPS
+  // connection. CF's 400 response proves this edge answered our request.
+  // It does not prove a particular site's TLS, throughput, or SNI behavior.
+  function probe(ip) {
+    return new Promise(resolve=>{
+      const t=now();
+      const host=parseIP(ip).family===6?"["+ip+"]":ip;
+      $httpClient.head({url:"http://"+host+":443/cdn-cgi/trace",
+        headers:{"Host":"speed.cloudflare.com","Connection":"close"},
+        policy:"DIRECT",timeout:PROBE_TIMEOUT,"auto-redirect":false,"auto-cookie":false},
+        (err,res)=>{
+          const h=res&&res.headers||{};
+          const server=Object.keys(h).find(k=>k.toLowerCase()==="server");
+          const ms=now()-t;
+          resolve({ip,ms:!err&&Number(res?.status)===400&&server&&
+            /^cloudflare$/i.test(String(h[server]).trim())&&Number.isFinite(ms)&&ms>=0 ? Math.max(1,ms) : null});
+        });
+    });
+  }
+  function networkKey() {
+    const n=typeof $network==="object" && $network ? $network : {};
+    // Only a local, opaque change detector. No network identity is sent.
+    return hash(JSON.stringify([n.wifi?.ssid,n.wifi?.bssid,n.v4?.primaryAddress,n.v4?.primaryInterface,
+      n.v4?.primaryRouter,n.v6?.primaryAddress,n.v6?.primaryInterface,
+      n["cellular-data"]?.carrier,n["cellular-data"]?.radio]));
+  }
+  const signature = values => hash(values.join("\n"));
+  const speedKey = cfg => "speed:"+cfg.key;
+  function speedRecord(cfg, values) {
+    if(!cfg.latency || !values.length) return null;
+    const r=cacheRead(speedKey(cfg));
+    if(!r || r.until<=now() || r.network!==networkKey() || r.pool!==signature(values) ||
+      !Array.isArray(r.results) || r.results.length!==Math.min(PROBE_LIMIT,values.length)) return null;
+    const expected=new Set(values.slice(0,PROBE_LIMIT));
+    for(const x of r.results) {
+      if(!x || !expected.delete(x.ip) || !(x.ms===null ||
+        (Number.isFinite(x.ms)&&x.ms>0&&x.ms<=(PROBE_TIMEOUT+2)*1000))) return null;
+    }
+    return r;
+  }
+  function ranked(cfg,candidates) {
+    const r=speedRecord(cfg,candidates.values);
+    if(!r) return candidates; // no blocking or extra testing in the DNS hot path
+    // Use only measured reachable candidates; if none of the same address
+    // family respond, the existing DNS code preserves the original family.
+    return {values:r.results.filter(x=>x.ms!==null).sort((a,b)=>a.ms-b.ms).map(x=>x.ip),
+      remaining:Math.min(candidates.remaining,Math.floor((r.until-now())/1000))};
+  }
+  async function measure(cfg,values,force) {
+    const cached=speedRecord(cfg,values);
+    if(cached&&!force) return cached;
+    if(!values.length||typeof $httpClient.head!=="function") return null;
+    const network=networkKey(), start=now(), selected=values.slice(0,PROBE_LIMIT), results=[];
+    let next=0;
+    async function worker(){
+      while(next<selected.length){
+        const index=next++;
+        results[index]=await probe(selected[index]);
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(PROBE_CONCURRENCY,selected.length)},worker));
+    if(networkKey()!==network) return null; // do not publish after a network switch
+    const record={network,pool:signature(values),testedAt:start,until:now()+PROBE_TTL*1000,results};
+    cacheWrite(speedKey(cfg),record);
+    return record;
+  }
+  function panel(r,count,labels={}) {
+    if(!r) return {title:"Cloudflare 443 延迟",content:count?"尚无本机有效结果 · 点击刷新":"没有有效候选 IP",style:"info"};
+    const ok=r.results.filter(x=>x.ms!==null).sort((a,b)=>a.ms-b.ms);
+    const lines=["可达 "+ok.length+"/"+r.results.length+" · 443 HTTP HEAD 延迟",
+      ...ok.slice(0,10).map((x,i)=>(i+1)+". "+(/^[A-Z]{2}$/.test(labels[x.ip]||"")?labels[x.ip]+" ":"")+x.ip+"  "+x.ms+" ms"),
+      "更新："+new Date(r.testedAt).toLocaleString(),
+      "仅端口可达性，不验证目标站点 TLS"];
+    return {title:"Cloudflare 443 延迟",content:lines.join("\n"),style:ok.length?"good":"alert"};
+  }
+  async function speed(cfg,force) {
+    if(!cfg||!cfg.latency) return {title:"Cloudflare 443 延迟",content:"本机测速已关闭",style:"info"};
+    const candidates=await pool(cfg,await ranges());
+    return panel(await measure(cfg,candidates.values,force),candidates.values.length,candidates.labels);
   }
   async function resolve(d,type,cfg) {
     const sep=cfg.upstream.includes("?")?"&":"?";
@@ -195,7 +279,7 @@
     const [a,aaaa,cf]=await Promise.all([resolve(d,"A",cfg),resolve(d,"AAAA",cfg),ranges()]);
     const all=a.ips.concat(aaaa.ips);
     if(!all.length || !all.every(ip=>member(ip,cf))) return {};
-    const candidates=await pool(cfg,cf);
+    const candidates=ranked(cfg,await pool(cfg,cf));
     const selected=[];
     let changed=false;
     for(const [family,original] of [[4,a.ips],[6,aaaa.ips]]) {
@@ -223,6 +307,17 @@
   const c=config(typeof $argument==="undefined"?"":$argument);
   if(typeof $request!=="undefined" && $request) {
     try {$done({matched:!!c && rule(c,$request)});} catch(_){$done({matched:false});}
+    return;
+  }
+  const scriptType=typeof $script==="object" && $script ? $script.type : "";
+  const trigger=typeof $trigger==="string" ? $trigger : "";
+  const isPanel=typeof $input==="object" && $input?.purpose==="panel";
+  if(scriptType==="cron" || scriptType==="generic" || isPanel) {
+    // Cron and a manual refresh retest; an automatic panel refresh uses a
+    // valid daily record and only measures when the pool/network changes.
+    speed(c,scriptType==="cron"||trigger!=="auto-interval").then(
+      r=>$done(scriptType==="cron"?{}:r),
+      ()=> $done(scriptType==="cron"?{}:{title:"Cloudflare 443 延迟",content:"测试失败 · 点击刷新",style:"alert"}));
     return;
   }
   if(!c || typeof $domain==="undefined") {$done({});return;}
