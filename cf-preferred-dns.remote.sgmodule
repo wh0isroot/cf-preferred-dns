@@ -6,8 +6,8 @@
 {{{scope}}} = script:cf-preferred-dns
 
 [Script]
-cf-preferred-dns = type=dns,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/64e838cf7fe7e5e88eb8f3580cd76955ab521335/cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true"
-cf-preferred-direct = type=rule,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/64e838cf7fe7e5e88eb8f3580cd76955ab521335/cf-preferred-dns.js,engine=jsc,timeout=2,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true"
+cf-preferred-dns = type=dns,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/f1ade849415592cec45004d7bfae13299d520271/cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true"
+cf-preferred-direct = type=rule,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/f1ade849415592cec45004d7bfae13299d520271/cf-preferred-dns.js,engine=jsc,timeout=2,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true"
 
 [Rule]
 SCRIPT,cf-preferred-direct,DIRECT,requires-resolve
