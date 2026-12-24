@@ -30,7 +30,7 @@
   "2c0f:f248::/32"
 ];
   const NS = "cf-preferred-dns:v1:";
-  const MAX_TTL = 60, LIST_TTL = 300, RANGE_TTL = 86400;
+  const MAX_TTL = 60, POOL_TTL = 86400, RANGE_TTL = 86400, RANGE_RETRY_TTL = 300;
   const RANGE_URL = "https://api.cloudflare.com/client/v4/ips";
   const MAX_BODY = 262144;
   const MAX_RESULTS = 3;
@@ -130,7 +130,7 @@
       cacheWrite("ranges",{until:now()+RANGE_TTL*1000,values}); return parsed;
     } catch (_) {
       // Use the known official snapshot, never a non-Cloudflare range.
-      cacheWrite("ranges",{until:now()+LIST_TTL*1000,values:CF});
+      cacheWrite("ranges",{until:now()+RANGE_RETRY_TTL*1000,values:CF});
       return CF.map(parseCIDR);
     }
   }
@@ -157,7 +157,7 @@
       if (old && old.until>now() && Array.isArray(old.values)) {
         list=old.values; remaining=Math.floor((old.until-now())/1000);
       } else {
-        try { list=parsePool(await get(cfg.url,{"Accept":"text/plain, application/json"},1.5)); if(list.length) { cacheWrite(key,{until:now()+LIST_TTL*1000,values:list}); remaining=LIST_TTL; } }
+        try { list=parsePool(await get(cfg.url,{"Accept":"text/plain, application/json"},1.5)); if(list.length) { cacheWrite(key,{until:now()+POOL_TTL*1000,values:list}); remaining=POOL_TTL; } }
         catch(_) { list=[]; }
       }
     }
