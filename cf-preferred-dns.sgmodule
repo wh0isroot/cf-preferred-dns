@@ -1,7 +1,7 @@
 #!name=Cloudflare 优选 DNS + DIRECT
 #!desc=通过 Cloudflare CDN CIDR 和可配置优选 IP 池，仅改写确认的 A/AAAA 结果；只对已标记的 HTTP(S) 流量直连。局域网和自定义 Host 请先配置排除。
 #!arguments=scope:*,upstream:https://cloudflare-dns.com/dns-query,preferred_url:-,preferred_ips:-,exclude:ts.net,bypass_host:*.ts.net,bypass_dns:syslib
-#!arguments-desc=scope=域名模式（建议先用 *.0x0.xyz）；preferred_url=HTTPS 订阅，preferred_ips=用分号分隔的静态 IP（- 表示不使用）；exclude=分号分隔的排除后缀；bypass_host/bypass_dns 保留一个明确的 Split DNS 映射。注意模块的 Host/Rule 优先级高于原配置。
+#!arguments-desc=scope=域名模式（建议先用 *.example.com）；preferred_url=HTTPS 订阅，preferred_ips=用分号分隔的静态 IP（- 表示不使用）；exclude=分号分隔的排除后缀；bypass_host/bypass_dns 保留一个明确的 Split DNS 映射。注意模块的 Host/Rule 优先级高于原配置。
 [Host]
 {{{bypass_host}}} = server:{{{bypass_dns}}}
 {{{scope}}} = script:cf-preferred-dns
