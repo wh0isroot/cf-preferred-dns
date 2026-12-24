@@ -1,6 +1,6 @@
 #!name=Cloudflare 优选 DNS（仅解析）
 #!desc=仅识别并替换 Cloudflare CDN DNS 结果，保留原分流策略。需要现有 DIRECT 规则才能直接连接优选 IP。
-#!arguments=scope:example.invalid,upstream:https://dns.alidns.com/resolve,preferred_url:https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top50.txt,preferred_ips:-,exclude:ts.net,bypass_host:*.ts.net,bypass_dns:syslib,latency_test:true
+#!arguments=scope:example.invalid,upstream:https://cloudflare-dns.com/dns-query,preferred_url:https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top50.txt,preferred_ips:-,exclude:ts.net,bypass_host:*.ts.net,bypass_dns:syslib,latency_test:true
 #!arguments-desc=preferred_url=HTTPS 订阅；preferred_ips=分号分隔的 IP；- 表示不使用。scope 建议先设置为具体域名范围。exclude=分号分隔排除后缀。 latency_test=true 启用每日及面板测速；false 仅按订阅顺序。
 [Host]
 {{{bypass_host}}} = server:{{{bypass_dns}}}

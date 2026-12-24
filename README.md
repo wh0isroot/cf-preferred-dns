@@ -9,7 +9,7 @@
 - [远程 DNS-only（推荐）](https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/main/cf-preferred-dns-only.remote.sgmodule)：默认 scope 为保留示例域名 `example.invalid`，请将其设置为一个实际的公开测试域名。不新增 Split DNS 映射或 DIRECT 规则。
 - [远程 DNS + DIRECT（进阶）](https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/main/cf-preferred-dns.remote.sgmodule)：仅在确认域名改写的请求上应用 DIRECT，但 `requires-resolve` 可触发提前解析；先在复制的 Profile 中验证。
 
-默认使用阿里 DNS JSON DoH 和下面的社区动态优选 IP 订阅；可自定义 `upstream` 和 `preferred_url`，将 `preferred_url` 设为 `-` 可关闭订阅。不要同时安装两个版本。即使没有优选池，通配 Host 仍可能遮挡原有 Host 项；不要未经验证就将 scope 设为 `*`。现有 Split DNS 配置不应被直接替换。
+默认使用 Cloudflare JSON DoH 和下面的社区动态优选 IP 订阅；可自定义 `upstream` 和 `preferred_url`，将 `preferred_url` 设为 `-` 可关闭订阅。不要同时安装两个版本。即使没有优选池，通配 Host 仍可能遮挡原有 Host 项；不要未经验证就将 scope 设为 `*`。现有 Split DNS 配置不应被直接替换。
 
 ### 两张 IP 表
 
@@ -28,7 +28,7 @@
 |参数|作用|
 |---|---|
 |scope|Surge Host 模式，`*` 为全域，`*.example.com` 为指定子域|
-|upstream|HTTPS JSON DoH 端点（支持 name/type，默认 `https://dns.alidns.com/resolve`；也支持 Cloudflare、Google 的兼容 JSON 响应）|
+|upstream|HTTPS JSON DoH 端点（支持 name/type，默认 `https://cloudflare-dns.com/dns-query`；也支持 AliDNS、Google 的兼容 JSON 响应）|
 |preferred_url|优选 IP 订阅，HTTPS；默认 `https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top50.txt`；`-` 为关闭；纯文本逐行或逗号分隔或 JSON 字符串数组 / `{"ips":[...]}`|
 |latency_test|默认 true，在本机测速面板与每天凌晨 4 点刷新时进行候选测速；false 保留订阅排序。|
 |preferred_ips|静态 IP 池，分号分隔；`-` 为关闭，优选订阅不可用时使用明确配置的静态池|
