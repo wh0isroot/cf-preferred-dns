@@ -102,10 +102,11 @@ test("daily cron probes at most 50 public candidates and never changes the 24-ho
   assert.equal(f.probeCalls.length,50);assert.equal(f.count(),1);
 });
 
-test("all four modules use the Top50 default and separate DNS, panel and daily Cron",()=>{
+test("all four modules use Cloudflare DoH and the Top50 default and separate DNS, panel and daily Cron",()=>{
   const files=["cf-preferred-dns.sgmodule","cf-preferred-dns-only.sgmodule","cf-preferred-dns.remote.sgmodule","cf-preferred-dns-only.remote.sgmodule"];
   for(const file of files) {
     const module=readFileSync(new URL("../"+file,import.meta.url),"utf8");
+    assert.match(module,/upstream:https:\/\/cloudflare-dns\.com\/dns-query/);
     assert.match(module,/preferred_url:https:\/\/raw\.githubusercontent\.com\/LancelotRar\/best-cf-ips\/main\/best-cf-ip-scanned-top50\.txt/);
     assert.match(module,/latency_test:true/);
     assert.match(module,/cf-preferred-dns = type=dns,.*timeout=5/);
