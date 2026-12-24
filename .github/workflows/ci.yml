@@ -1,0 +1,16 @@
+name: DNS module tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check cf-preferred-dns.js
+      - run: node --test tests/dns.test.mjs
