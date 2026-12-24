@@ -1,0 +1,9 @@
+#!name=Cloudflare 优选 DNS（远程仅解析）
+#!desc=仅识别并替换 Cloudflare CDN DNS 结果，保留原分流策略。需要现有 DIRECT 规则才能直接连接优选 IP。
+#!arguments=scope:example.invalid,upstream:https://cloudflare-dns.com/dns-query,preferred_url:-,preferred_ips:-,exclude:ts.net
+#!arguments-desc=scope 默认 example.invalid；请填写一个实际的公开测试域名后再启用。preferred_url=HTTPS IP 订阅；preferred_ips=分号分隔 IP；- 表示关闭。exclude=排除后缀。不自动覆盖 Split DNS；全域范围和 DIRECT 规则可能影响现有解析。
+[Host]
+{{{scope}}} = script:cf-preferred-dns
+
+[Script]
+cf-preferred-dns = type=dns,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/1bcce92429298b27784c75cecb4e93403443ec46/cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false"
