@@ -7,10 +7,10 @@
 {{{scope}}} = script:cf-preferred-dns
 
 [Script]
-cf-preferred-dns = type=dns,script-path=cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}"
-cf-preferred-direct = type=rule,script-path=cf-preferred-dns.js,engine=jsc,timeout=2,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}"
-cf-preferred-speed = type=generic,script-path=cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}"
-cf-preferred-speed-daily = type=cron,cronexp="0 4 * * *",script-path=cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}"
+cf-preferred-dns = type=dns,script-path=cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}|fast"
+cf-preferred-direct = type=rule,script-path=cf-preferred-dns.js,engine=jsc,timeout=2,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}|fast"
+cf-preferred-speed = type=generic,script-path=cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}|fast"
+cf-preferred-speed-daily = type=cron,cronexp="0 4 * * *",script-path=cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|true|{{{latency_test}}}|fast"
 
 [Rule]
 SCRIPT,cf-preferred-direct,DIRECT,requires-resolve

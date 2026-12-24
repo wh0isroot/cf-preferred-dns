@@ -6,9 +6,9 @@
 {{{scope}}} = script:cf-preferred-dns
 
 [Script]
-cf-preferred-dns = type=dns,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/0282befe5caf8c2c9a11317ff0dce3a545a44210/cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false|{{{latency_test}}}"
-cf-preferred-speed = type=generic,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/0282befe5caf8c2c9a11317ff0dce3a545a44210/cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false|{{{latency_test}}}"
-cf-preferred-speed-daily = type=cron,cronexp="0 4 * * *",script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/0282befe5caf8c2c9a11317ff0dce3a545a44210/cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false|{{{latency_test}}}"
+cf-preferred-dns = type=dns,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/0282befe5caf8c2c9a11317ff0dce3a545a44210/cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false|{{{latency_test}}}|fast"
+cf-preferred-speed = type=generic,script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/0282befe5caf8c2c9a11317ff0dce3a545a44210/cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false|{{{latency_test}}}|fast"
+cf-preferred-speed-daily = type=cron,cronexp="0 4 * * *",script-path=https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/0282befe5caf8c2c9a11317ff0dce3a545a44210/cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false|{{{latency_test}}}|fast"
 
 [Panel]
 cf-preferred-speed = title="Cloudflare 443 延迟",content="点击刷新进行本机测速",script-name=cf-preferred-speed,update-interval=3600
