@@ -2,14 +2,28 @@
 
 一个轻量、无需独立 DNS 服务的 Surge Module。通过两张表动态优化 Cloudflare CDN 的域名解析，仅改变确认匹配的地址结果；其他域名继续使用 Surge 原来的 DNS。
 
+## 安装（推荐：远程 Module）
+
+公开仓库可通过一个 Module URL 安装，Surge 自动获取并缓存固定版本的 JS，无需手动下载脚本。
+
+- [远程 DNS-only（推荐）](https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/main/cf-preferred-dns-only.remote.sgmodule)：默认 scope 为保留示例域名 `example.invalid`，请将其设置为一个实际的公开测试域名。不新增 Split DNS 映射或 DIRECT 规则。
+- [远程 DNS + DIRECT（进阶）](https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/main/cf-preferred-dns.remote.sgmodule)：仅在确认域名改写的请求上应用 DIRECT，但 `requires-resolve` 可触发提前解析；先在复制的 Profile 中验证。
+
+优选 IP 默认关闭；填写你自己的测速订阅或使用下面的社区项目。不要同时安装两个版本。即使没有优选池，通配 Host 仍可能遮挡原有 Host 项；不要未经验证就将 scope 设为 `*`。现有 Split DNS 配置不应被直接替换。
+
+### 两张 IP 表
+
+- 识别表：[Cloudflare 官方 CIDR API](https://api.cloudflare.com/client/v4/ips)，脚本已内置自动更新；[Git 镜像](https://github.com/femueller/cloud-ip-ranges)仅供参考。
+- 优选表：[社区 cf-speed-dns](https://github.com/ZhiXuanWang/cf-speed-dns)，订阅示例为 [GitHub Raw Top10](https://raw.githubusercontent.com/ZhiXuanWang/cf-speed-dns/main/ipTop10.html)。结果来自他人测速，不保证适合所有网络；仅 IPv4 候选不加速 IPv6。
+
 ## 安装（本地 Module）
 
-下载仓库文件。将根目录的 `cf-preferred-dns.js` 放到 Surge **当前 Profile 所在目录**，再将下列二选一的 `.sgmodule` 放到同一目录并在 Surge 中启用。脚本相对路径以 Profile 目录为准，适合本地安装。
+将根目录的 `cf-preferred-dns.js` 放到 Surge **当前 Profile 所在目录**，再将下列二选一的 `.sgmodule` 放到同一目录并在 Surge 中启用。脚本相对路径以 Profile 目录为准，无需联网下载脚本，适合离线使用。
 
 - [cf-preferred-dns.sgmodule](./cf-preferred-dns.sgmodule)：DNS + DIRECT，匹配本次已确认替换的 HTTP(S) 请求。
 - [cf-preferred-dns-only.sgmodule](./cf-preferred-dns-only.sgmodule)：仅 DNS，原分流策略不变。适合已配置 CDN DIRECT 规则或不希望模块强制提前解析的用户。
 
-不要同时启用两个模块。优选 IP 未配置时不改写任何解析结果。**建议先把 scope 设置为 `*.example.com` 小范围测试，再改成 `*`。**
+不要同时启用两个模块。优选 IP 未配置时不改写任何解析结果。**建议先把 scope 设置为 `*.example.com` 小范围测试，确认不会覆盖已有 Host 映射后再考虑 `*`。**
 
 |参数|作用|
 |---|---|
@@ -18,8 +32,8 @@
 |preferred_url|优选 IP 订阅，HTTPS；`-` 为关闭；纯文本逐行或 JSON 字符串数组 / `{"ips":[...]}`|
 |preferred_ips|静态 IP 池，分号分隔；`-` 为关闭，优选订阅不可用时使用明确配置的静态池|
 |exclude|排除域名后缀，以分号分隔；不进行探测或改写|
-|bypass_host|明确保留的 Split DNS 模式，默认 `*.ts.net`|
-|bypass_dns|其原 DNS 服务器，默认 `syslib`；按现有 profile 调整|
+|bypass_host|仅本地版定义：明确保留的 Split DNS 模式，默认 `*.ts.net`；按原 Profile 修改|
+|bypass_dns|仅本地版定义：其原 DNS 服务器，默认 `syslib`；按现有 Profile 调整|
 
 订阅接受纯 IPv4/IPv6、`IP:443`、`[IPv6]:443`、每行 `#备注`。不接受其他端口、第三方代理 IP、域名或任意脚本内容。优选池请由你自己的实际网络测速流程生成，模块不做穷举扫描。只选择属于 Cloudflare 官方公共 CDN 段的有效 IP，每个地址族最多取 3 个。
 
@@ -39,7 +53,7 @@
 - 模块新增的 Host 和 Rule 位于原配置之前。全局 scope=* 可能遮挡原有 Host 特殊映射；必须把原本 Split DNS (Headscale、自有内网域名、其他非通用 resolver) 的映射在模块通配项之前明确保留。已有复杂 Host 配置建议先使用限定 scope，或选择 DNS-only 并手工将 DNS Script 映射附加到原 Host 列表末尾。
 - 非 CF 域名仍然会经过一次用于判断的 JSON DoH 查询（因此该受信上游能够看到待判断的域名），然后回落到原本 Surge DNS，**不是零额外 DNS 查询**。如果你希望避免对敏感域名执行探测，加入 exclude 或明确的原 Host mapping。应用自身绕过 Surge 的 DNS 不受此模块影响。
 - DIRECT 版中 requires-resolve 可能让原来由代理端解析的域名提前进行本地 DNS；如影响现有 proxy-only/内网规则，使用 DNS-only 版并把需要的 DIRECT 分流放在原有例外之后。模块不可证明保持任意 profile 的所有 Host/Rule 优先级，真实配置须独立验收。
-- 订阅失效而且无有效静态池时保持原解析，不使用已经过期的优选列表；模块不会自动购买服务或更改配置。
+- 订阅失效而且无有效静态池时保持原解析，不使用已经过期的优选列表；禁用模块即可停止改写。
 - 本次先运行无外网依赖的 JS fixture 回归，实际 Surge 客户端、网络延迟、直连、真实网站 TLS 尚需验证。建议在 Surge 中核对非 CF 域、自己的测试域和 Cloudflare HTTPS 网站（证书有效），再启用全域。关闭模块即可回退，必要时清理 Surge DNS 缓存。
 
 ## 测试
