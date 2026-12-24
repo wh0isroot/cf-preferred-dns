@@ -169,7 +169,9 @@
     const sep=cfg.upstream.includes("?")?"&":"?";
     const j=JSON.parse(await get(cfg.upstream+sep+"name="+encodeURIComponent(d)+"&type="+type,{"Accept":"application/dns-json"}));
     const typ=type==="A"?1:28;
-    if (j.Status!==0 || j.TC || !Array.isArray(j.Question) || j.Question.length!==1 || domain(j.Question[0].name)!==d || j.Question[0].type!==typ)
+    // AliDNS returns a single Question object; Google/Cloudflare use an array.
+    const q=Array.isArray(j.Question) ? (j.Question.length===1 ? j.Question[0] : null) : j.Question;
+    if (j.Status!==0 || j.TC || !q || typeof q!=="object" || domain(q.name)!==d || q.type!==typ)
       throw new Error("DNS result not valid");
     const answers=Array.isArray(j.Answer)? j.Answer : [];
     if(answers.length>128) throw new Error("DNS result too large");
