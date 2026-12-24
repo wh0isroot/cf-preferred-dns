@@ -1,10 +1,15 @@
 #!name=Cloudflare 优选 DNS（仅解析）
 #!desc=仅识别并替换 Cloudflare CDN DNS 结果，保留原分流策略。需要现有 DIRECT 规则才能直接连接优选 IP。
-#!arguments=scope:example.invalid,upstream:https://dns.alidns.com/resolve,preferred_url:https://ip.164746.xyz/ipTop10.html,preferred_ips:-,exclude:ts.net,bypass_host:*.ts.net,bypass_dns:syslib
-#!arguments-desc=preferred_url=HTTPS 订阅；preferred_ips=分号分隔的 IP；- 表示不使用。scope 建议先设置为具体域名范围。exclude=分号分隔排除后缀。
+#!arguments=scope:example.invalid,upstream:https://dns.alidns.com/resolve,preferred_url:https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top50.txt,preferred_ips:-,exclude:ts.net,bypass_host:*.ts.net,bypass_dns:syslib,latency_test:true
+#!arguments-desc=preferred_url=HTTPS 订阅；preferred_ips=分号分隔的 IP；- 表示不使用。scope 建议先设置为具体域名范围。exclude=分号分隔排除后缀。 latency_test=true 启用每日及面板测速；false 仅按订阅顺序。
 [Host]
 {{{bypass_host}}} = server:{{{bypass_dns}}}
 {{{scope}}} = script:cf-preferred-dns
 
 [Script]
-cf-preferred-dns = type=dns,script-path=cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false"
+cf-preferred-dns = type=dns,script-path=cf-preferred-dns.js,engine=jsc,timeout=5,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false|{{{latency_test}}}"
+cf-preferred-speed = type=generic,script-path=cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false|{{{latency_test}}}"
+cf-preferred-speed-daily = type=cron,cronexp="0 4 * * *",script-path=cf-preferred-dns.js,engine=jsc,timeout=40,argument="{{{upstream}}}|{{{preferred_url}}}|{{{preferred_ips}}}|{{{exclude}}}|false|{{{latency_test}}}"
+
+[Panel]
+cf-preferred-speed = title="Cloudflare 443 延迟",content="点击刷新进行本机测速",script-name=cf-preferred-speed,update-interval=3600
