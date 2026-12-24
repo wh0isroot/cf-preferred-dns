@@ -9,7 +9,7 @@
 - [远程 DNS-only（推荐）](https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/main/cf-preferred-dns-only.remote.sgmodule)：默认 scope 为保留示例域名 `example.invalid`，请将其设置为一个实际的公开测试域名。不新增 Split DNS 映射或 DIRECT 规则。
 - [远程 DNS + DIRECT（进阶）](https://raw.githubusercontent.com/wh0isroot/cf-preferred-dns/main/cf-preferred-dns.remote.sgmodule)：仅在确认域名改写的请求上应用 DIRECT，但 `requires-resolve` 可触发提前解析；先在复制的 Profile 中验证。
 
-优选 IP 默认关闭；填写你自己的测速订阅或使用下面的社区项目。不要同时安装两个版本。即使没有优选池，通配 Host 仍可能遮挡原有 Host 项；不要未经验证就将 scope 设为 `*`。现有 Split DNS 配置不应被直接替换。
+默认使用阿里 DNS JSON DoH 和下面的社区动态优选 IP 订阅；可自定义 `upstream` 和 `preferred_url`，将 `preferred_url` 设为 `-` 可关闭订阅。不要同时安装两个版本。即使没有优选池，通配 Host 仍可能遮挡原有 Host 项；不要未经验证就将 scope 设为 `*`。现有 Split DNS 配置不应被直接替换。
 
 ### 两张 IP 表
 
@@ -23,13 +23,13 @@
 - [cf-preferred-dns.sgmodule](./cf-preferred-dns.sgmodule)：DNS + DIRECT，匹配本次已确认替换的 HTTP(S) 请求。
 - [cf-preferred-dns-only.sgmodule](./cf-preferred-dns-only.sgmodule)：仅 DNS，原分流策略不变。适合已配置 CDN DIRECT 规则或不希望模块强制提前解析的用户。
 
-不要同时启用两个模块。优选 IP 未配置时不改写任何解析结果。**建议先把 scope 设置为 `*.example.com` 小范围测试，确认不会覆盖已有 Host 映射后再考虑 `*`。**
+不要同时启用两个模块。将优选订阅与静态池均关闭时不改写解析结果。**建议先把 scope 设置为 `*.example.com` 小范围测试，确认不会覆盖已有 Host 映射后再考虑 `*`。**
 
 |参数|作用|
 |---|---|
 |scope|Surge Host 模式，`*` 为全域，`*.example.com` 为指定子域|
-|upstream|HTTPS JSON DoH 端点（支持 name/type，默认 Cloudflare）|
-|preferred_url|优选 IP 订阅，HTTPS；`-` 为关闭；纯文本逐行或 JSON 字符串数组 / `{"ips":[...]}`|
+|upstream|HTTPS JSON DoH 端点（支持 name/type，默认 `https://dns.alidns.com/resolve`；也支持 Cloudflare、Google 的兼容 JSON 响应）|
+|preferred_url|优选 IP 订阅，HTTPS；默认 `https://ip.164746.xyz/ipTop10.html`；`-` 为关闭；纯文本逐行或逗号分隔或 JSON 字符串数组 / `{"ips":[...]}`|
 |preferred_ips|静态 IP 池，分号分隔；`-` 为关闭，优选订阅不可用时使用明确配置的静态池|
 |exclude|排除域名后缀，以分号分隔；不进行探测或改写|
 |bypass_host|仅本地版定义：明确保留的 Split DNS 模式，默认 `*.ts.net`；按原 Profile 修改|
@@ -54,7 +54,7 @@
 - 非 CF 域名仍然会经过一次用于判断的 JSON DoH 查询（因此该受信上游能够看到待判断的域名），然后回落到原本 Surge DNS，**不是零额外 DNS 查询**。如果你希望避免对敏感域名执行探测，加入 exclude 或明确的原 Host mapping。应用自身绕过 Surge 的 DNS 不受此模块影响。
 - DIRECT 版中 requires-resolve 可能让原来由代理端解析的域名提前进行本地 DNS；如影响现有 proxy-only/内网规则，使用 DNS-only 版并把需要的 DIRECT 分流放在原有例外之后。模块不可证明保持任意 profile 的所有 Host/Rule 优先级，真实配置须独立验收。
 - 订阅失效而且无有效静态池时保持原解析，不使用已经过期的优选列表；禁用模块即可停止改写。
-- 本次先运行无外网依赖的 JS fixture 回归，实际 Surge 客户端、网络延迟、直连、真实网站 TLS 尚需验证。建议在 Surge 中核对非 CF 域、自己的测试域和 Cloudflare HTTPS 网站（证书有效），再启用全域。关闭模块即可回退，必要时清理 Surge DNS 缓存。
+- 已运行无外网依赖的 JS fixture 回归，实际 Surge 客户端、网络延迟、直连、真实网站 TLS 尚需验证。建议在 Surge 中核对非 CF 域、自己的测试域和 Cloudflare HTTPS 网站（证书有效），再启用全域。关闭模块即可回退，必要时清理 Surge DNS 缓存。
 
 ## 测试
 
