@@ -36,6 +36,7 @@
   const MAX_RESULTS = 3;
   const PROBE_LIMIT = 50, PROBE_CONCURRENCY = 6, PROBE_TIMEOUT = 2, PROBE_TTL = 86400;
   const MARK_LIMIT = 128;
+  const DETECT_TIMEOUT = 1, DETECT_COOLDOWN = 30, DETECT_LEASE = 3;
   const now = () => Date.now();
   const domain = v => String(v || "").trim().toLowerCase().replace(/\.$/, "");
   const urlHost = u => { const m = /^https:\/\/([a-z0-9.-]+)(?::[0-9]+)?(?:[/?#]|$)/i.exec(String(u || "")); return m ? domain(m[1]) : ""; };
@@ -100,12 +101,12 @@
   const hash = s => { let n=2166136261; for (let i=0;i<s.length;i++) n=Math.imul(n^s.charCodeAt(i),16777619); return (n>>>0).toString(16); };
   function config(raw) {
     const p = String(raw || "").split("|");
-    if (p.length !== 5 && p.length !== 6) return null;
+    if (![5,6,7].includes(p.length) || (p.length===7 && p[6]!=="fast")) return null;
     const [upstream, url, staticIPs, exclusions, direct] = p.map(x => x.trim() === "-" ? "" : x.trim());
     if (!urlHost(upstream) || (url && !urlHost(url)) || (!url && !staticIPs)) return null;
     const blocked = ["local","lan","internal","home.arpa","in-addr.arpa","ip6.arpa","ts.net","localhost","api.cloudflare.com",urlHost(upstream),urlHost(url)]
       .concat(exclusions.split(/[;\s]+/).map(x=>domain(x.replace(/^\*\./,"")))).filter(Boolean);
-    return { upstream, url, staticIPs, blocked, direct: direct==="true", latency:p[5]?.trim()==="true", key:hash(p.join("|")) };
+    return { upstream, url, staticIPs, blocked, direct: direct==="true", latency:p[5]?.trim()==="true", fast:p[6]==="fast", key:hash(p.join("|")) };
   }
   function excluded(d,cfg) {
     return !validDomain(d) || cfg.blocked.some(x=>isWithin(d,x));
@@ -118,10 +119,11 @@
       });
     });
   }
-  async function ranges() {
+  async function ranges(refresh=true) {
     const cached = cacheRead("ranges");
     const normalize = values => Array.isArray(values) && values.length>0 && values.length<256 && values.every(x=>parseCIDR(x)) ? values.map(parseCIDR) : null;
     if (cached && cached.until>now()) { const parsed=normalize(cached.values); if (parsed) return parsed; }
+    if(!refresh) return CF.map(parseCIDR);
     try {
       const j=JSON.parse(await get(RANGE_URL,{"Accept":"application/json"},1.5));
       const data=j.result;
@@ -154,13 +156,13 @@
     }
     return out;
   }
-  async function pool(cfg, cf) {
+  async function pool(cfg, cf, refresh=true) {
     let list=[], labels={}, remaining=MAX_TTL;
     if (cfg.url) {
       const key="pool:"+hash(cfg.url), old=cacheRead(key);
       if (old && old.until>now() && Array.isArray(old.values)) {
         list=old.values; labels=old.labels||{}; remaining=Math.floor((old.until-now())/1000);
-      } else {
+      } else if(refresh) {
         try { list=parsePool(await get(cfg.url,{"Accept":"text/plain, application/json"},1.5),labels); if(list.length) { cacheWrite(key,{until:now()+POOL_TTL*1000,values:list,labels}); remaining=POOL_TTL; } }
         catch(_) { list=[]; }
       }
@@ -245,13 +247,15 @@
     return {title:"Cloudflare 443 延迟",content:lines.join("\n"),style:ok.length?"good":"alert"};
   }
   async function speed(cfg,force) {
-    if(!cfg||!cfg.latency) return {title:"Cloudflare 443 延迟",content:"本机测速已关闭",style:"info"};
+    if(!cfg) return {title:"Cloudflare 443 延迟",content:"配置无效",style:"info"};
+    if(!cfg.latency && !cfg.fast) return {title:"Cloudflare 443 延迟",content:"本机测速已关闭",style:"info"};
     const candidates=await pool(cfg,await ranges());
+    if(!cfg.latency) return {title:"Cloudflare 443 延迟",content:"本机测速已关闭",style:"info"};
     return panel(await measure(cfg,candidates.values,force),candidates.values.length,candidates.labels);
   }
   async function resolve(d,type,cfg) {
     const sep=cfg.upstream.includes("?")?"&":"?";
-    const j=JSON.parse(await get(cfg.upstream+sep+"name="+encodeURIComponent(d)+"&type="+type,{"Accept":"application/dns-json"}));
+    const j=JSON.parse(await get(cfg.upstream+sep+"name="+encodeURIComponent(d)+"&type="+type,{"Accept":"application/dns-json"},cfg.fast?DETECT_TIMEOUT:2));
     const typ=type==="A"?1:28;
     // AliDNS returns a single Question object; Google/Cloudflare use an array.
     const q=Array.isArray(j.Question) ? (j.Question.length===1 ? j.Question[0] : null) : j.Question;
@@ -274,12 +278,32 @@
     if(ttl.some(x=>!Number.isFinite(x)||x<1)) throw new Error("TTL expired");
     return { ips:ips.map(x=>x.data), ttl:Math.min(MAX_TTL,...ttl) };
   }
+  // The fast module never downloads the IP tables in a DNS evaluation. A
+  // cold/expired pool goes straight back to the configured native resolver.
+  // Keep a short acquisition lease and network-scoped circuit breaker, so
+  // many distinct domains cannot repeatedly hit a failed detector.
   async function dns(cfg,d) {
     if(excluded(d,cfg)) return {};
-    const [a,aaaa,cf]=await Promise.all([resolve(d,"A",cfg),resolve(d,"AAAA",cfg),ranges()]);
+    if(!cfg.fast) return detect(cfg,d,null,null);
+    const cf=await ranges(false), candidates=ranked(cfg,await pool(cfg,cf,false));
+    if(!candidates.values.length||candidates.remaining<1) return {};
+    const key="detector:"+hash(cfg.upstream),network=networkKey(), prior=cacheRead(key);
+    if(prior&&prior.network===network&&prior.until>now()) return {};
+    const owner=String(now())+":"+String(Math.random());
+    if(!cacheWrite(key,{network,owner,until:now()+DETECT_LEASE*1000})) return {};
+    let cooldown=false;
+    try { return await detect(cfg,d,cf,candidates); }
+    catch(e) { cooldown=e?.message==="fetch failed"; return {}; }
+    finally {
+      const latest=cacheRead(key);
+      if(latest?.owner===owner) cacheWrite(key,{network,until:cooldown?now()+DETECT_COOLDOWN*1000:0});
+    }
+  }
+  async function detect(cfg,d,knownRanges,knownPool) {
+    const [a,aaaa,cf]=await Promise.all([resolve(d,"A",cfg),resolve(d,"AAAA",cfg),knownRanges||ranges()]);
     const all=a.ips.concat(aaaa.ips);
     if(!all.length || !all.every(ip=>member(ip,cf))) return {};
-    const candidates=ranked(cfg,await pool(cfg,cf));
+    const candidates=knownPool||ranked(cfg,await pool(cfg,cf));
     const selected=[];
     let changed=false;
     for(const [family,original] of [[4,a.ips],[6,aaaa.ips]]) {

@@ -115,3 +115,17 @@ test("all four modules use the Top50 default and separate DNS, panel and daily C
     assert.doesNotMatch(module,/ipTop10\.html/);
   }
 });
+
+const FAST=ALI+"|false|fast";
+test("fast module uses native DNS for a cold or expired subscription, no detector or metadata fetch",async()=>{
+ const f=fixture();f.change({ali:true});assert.deepEqual(await f.run("cold.example",FAST),{});assert.equal(f.requests.length,0);
+ await panelRun(f,FAST);const warmRequests=f.requests.length;assert.equal(f.count(),1);assert.equal(f.rangeCount(),1);
+ assert.ok((await f.run("warm.example",FAST)).addresses.length);assert.equal(f.requests.length,warmRequests+2);
+ const k=[...f.cache.keys()].find(x=>x.includes(":pool:"));f.cache.set(k,JSON.stringify({until:0,values:["104.16.1.1"]}));
+ const before=f.requests.length;assert.deepEqual(await f.run("expired.example",FAST),{});assert.equal(f.requests.length,before);
+});
+test("a transport failure opens a network-scoped circuit across domains without extra lookup",async()=>{
+ const f=fixture();f.change({ali:true});await panelRun(f,FAST);f.change({failType:28});assert.deepEqual(await f.run("down.example",FAST),{});
+ const before=f.requests.length;for(const d of ["other.example","second.example","third.example"])assert.deepEqual(await f.run(d,FAST),{});assert.equal(f.requests.length,before);
+ f.change({failType:0,network:{wifi:{ssid:"different"}}});assert.ok((await f.run("recovered.example",FAST)).addresses.length);assert.equal(f.requests.length,before+2);
+});
